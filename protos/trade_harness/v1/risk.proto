@@ -1,0 +1,199 @@
+syntax = "proto3";
+
+package trade_harness.v1;
+
+import "google/protobuf/timestamp.proto";
+
+// RiskService reads the risk engine's files under <data>/risk/
+// (config.json, state.json, kill.json, kill_log.jsonl, decisions.jsonl;
+// docs/risk.md). TripKillSwitch is the only write in the whole API.
+//
+// There is deliberately no RPC that resets the kill switch or writes the
+// limits: a reset is `trade_harness risk reset` (typed confirmation), and
+// config.json is written by a human only.
+service RiskService {
+  // GetConfig returns the limits in force (config.json over the defaults).
+  rpc GetConfig(GetConfigRequest) returns (GetConfigResponse);
+  // GetState returns today's loss, the session counters and the kill
+  // switch.
+  rpc GetState(GetStateRequest) returns (GetStateResponse);
+  // ListDecisions lists the engine's checks, newest first, paged and
+  // filtered.
+  rpc ListDecisions(ListDecisionsRequest) returns (ListDecisionsResponse);
+  // TripKillSwitch trips the kill switch (by "ui"): every new entry is
+  // refused until a human runs `trade_harness risk reset`. Tripping is
+  // always safe; a switch already tripped keeps its first reason and the
+  // new trip is only logged.
+  rpc TripKillSwitch(TripKillSwitchRequest) returns (TripKillSwitchResponse);
+}
+
+message GetConfigRequest {}
+
+message GetConfigResponse {
+  RiskConfig config = 1;
+  // from_file is false when config.json does not exist and the defaults
+  // are in force.
+  bool from_file = 2;
+}
+
+// RiskConfig is risk.Config.
+message RiskConfig {
+  string currency = 1;
+  string utc_offset = 2;
+  string day_start = 3;
+  double risk_percent = 4;
+  double max_lot = 5;
+  int32 max_open_total = 6;
+  double max_daily_loss = 7;
+  string max_quote_age = 8;
+  NewsConfig news = 9;
+  repeated RiskInstrument instruments = 10;
+  map<string, RiskTrack> tracks = 11;
+}
+
+message NewsConfig {
+  string file = 1;
+  int32 before_min = 2;
+  int32 after_min = 3;
+}
+
+message RiskInstrument {
+  string name = 1;
+  double contract_size = 2;
+  double lot_step = 3;
+  double lot_min = 4;
+}
+
+message RiskTrack {
+  int32 max_open = 1;
+  double max_spread = 2;
+  // session_start/session_end ("HH:MM", config offset); empty = any time.
+  string session_start = 3;
+  string session_end = 4;
+  int32 session_stop_losses = 5;
+  int32 max_trades_per_session = 6;
+}
+
+message GetStateRequest {
+  // kill_log is how many of the newest kill_log.jsonl events to return
+  // (default 20, at most 500).
+  int32 kill_log = 1;
+}
+
+message GetStateResponse {
+  RiskState state = 1;
+  // kill is kill.json read now (fresher than state.kill, which is the
+  // copy written at the last check).
+  KillSwitch kill = 2;
+  // kill_log: the newest events, newest first.
+  repeated KillEvent kill_log = 3;
+  // found is false when no state.json exists yet (no check has run).
+  bool found = 4;
+}
+
+// RiskState is state.json.
+message RiskState {
+  google.protobuf.Timestamp updated = 1;
+  string day = 2;
+  google.protobuf.Timestamp day_start = 3;
+  double day_start_equity = 4;
+  double equity = 5;
+  double day_loss = 6;
+  double max_daily_loss = 7;
+  int32 entries_today = 8;
+  map<string, RiskSession> sessions = 9;
+  KillSwitch kill = 10;
+}
+
+message RiskSession {
+  string key = 1;
+  google.protobuf.Timestamp start = 2;
+  int32 trades = 3;
+  int32 consecutive_losses = 4;
+  bool stopped = 5;
+}
+
+// KillSwitch is kill.json.
+message KillSwitch {
+  bool tripped = 1;
+  string reason = 2;
+  string by = 3;
+  google.protobuf.Timestamp at = 4;
+  google.protobuf.Timestamp reset_at = 5;
+  string reset_by = 6;
+  string reset_note = 7;
+}
+
+// KillEvent is one line of kill_log.jsonl.
+message KillEvent {
+  // event: "trip" or "reset".
+  string event = 1;
+  google.protobuf.Timestamp time = 2;
+  string by = 3;
+  string reason = 4;
+}
+
+// DecisionFilter picks decisions by outcome.
+enum DecisionFilter {
+  // All decisions.
+  DECISION_FILTER_UNSPECIFIED = 0;
+  DECISION_FILTER_ALLOWED = 1;
+  DECISION_FILTER_REFUSED = 2;
+}
+
+message ListDecisionsRequest {
+  DecisionFilter filter = 1;
+  // kind ("open", "modify", "close") and rule (a reason code such as
+  // "kill_switch") narrow the list further; empty = any.
+  string kind = 2;
+  string rule = 3;
+  // page_size defaults to 50, at most 500.
+  int32 page_size = 4;
+  string page_token = 5;
+}
+
+message ListDecisionsResponse {
+  repeated Decision decisions = 1;
+  string next_page_token = 2;
+  // total is the number of decisions matching the filter.
+  int32 total = 3;
+}
+
+// Decision is one line of decisions.jsonl. The main fields are typed; json
+// is the whole line as written (proposal, permission, quote) for a detail
+// view.
+message Decision {
+  google.protobuf.Timestamp time = 1;
+  string kind = 2;
+  bool allowed = 3;
+  string rule = 4;
+  string reason = 5;
+  string track = 6;
+  string playbook = 7;
+  string instrument = 8;
+  string side = 9;
+  double lots = 10;
+  double sl = 11;
+  double tp = 12;
+  int64 position = 13;
+  int64 order_id = 14;
+  string broker_error = 15;
+  double equity = 16;
+  double day_loss = 17;
+  double bid = 18;
+  double ask = 19;
+  string json = 20;
+}
+
+message TripKillSwitchRequest {
+  // reason is required (1-500 characters); it is kept in kill.json and
+  // kill_log.jsonl.
+  string reason = 1;
+}
+
+message TripKillSwitchResponse {
+  KillSwitch kill = 1;
+  // already_tripped is true when the switch was tripped before this call
+  // (its first reason is kept; this trip was only logged).
+  bool already_tripped = 2;
+}

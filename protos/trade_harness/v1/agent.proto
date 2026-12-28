@@ -1,0 +1,95 @@
+syntax = "proto3";
+
+package trade_harness.v1;
+
+import "google/protobuf/timestamp.proto";
+
+// AgentService reads the agent's session logs (<data>/sessions/<id>.jsonl)
+// and the Claude CLI provider's usage counter (<data>/claude/usage.json);
+// docs/agent.md. Read-only: the UI cannot start or steer a session.
+service AgentService {
+  // ListSessions lists the sessions, newest first, paged.
+  rpc ListSessions(ListSessionsRequest) returns (ListSessionsResponse);
+  // GetSession returns one session's events in order.
+  rpc GetSession(GetSessionRequest) returns (GetSessionResponse);
+  // GetUsage returns today's model calls against the daily cap, the
+  // rate-limit backoff and the call durations logged today.
+  rpc GetUsage(GetUsageRequest) returns (GetUsageResponse);
+}
+
+message ListSessionsRequest {
+  // page_size defaults to 50, at most 500.
+  int32 page_size = 1;
+  string page_token = 2;
+}
+
+message ListSessionsResponse {
+  repeated SessionSummary sessions = 1;
+  string next_page_token = 2;
+  int32 total = 3;
+}
+
+// SessionSummary is one session log, summed up.
+message SessionSummary {
+  string id = 1;
+  google.protobuf.Timestamp started = 2;
+  google.protobuf.Timestamp updated = 3;
+  int32 events = 4;
+  // turns is the highest turn number; questions the number of user events.
+  int32 turns = 5;
+  int32 questions = 6;
+  int32 errors = 7;
+  // first_question is the first user text, cut to 200 characters.
+  string first_question = 8;
+  // usage sums the model events' usage.
+  Usage usage = 9;
+}
+
+// Usage is agent.Usage.
+message Usage {
+  int32 calls = 1;
+  int64 input_tokens = 2;
+  int64 output_tokens = 3;
+  int64 duration_ms = 4;
+  double cost_usd = 5;
+}
+
+message GetSessionRequest {
+  string id = 1;
+}
+
+message GetSessionResponse {
+  SessionSummary summary = 1;
+  repeated SessionEvent events = 2;
+}
+
+// SessionEvent is one line of a session log (agent.Event).
+message SessionEvent {
+  google.protobuf.Timestamp time = 1;
+  int32 turn = 2;
+  // kind: user, model, tool_call, tool_result, final or error.
+  string kind = 3;
+  // payload_json is the event's payload as logged (JSON text).
+  string payload_json = 4;
+  Usage usage = 5;
+}
+
+message GetUsageRequest {}
+
+message GetUsageResponse {
+  // day is the local calendar day the counter is for.
+  string day = 1;
+  int32 calls_today = 2;
+  // max_calls_per_day is the cap the server was started with (serve
+  // --max-calls-per-day, the same default as chat); 0 or less = no cap.
+  int32 max_calls_per_day = 3;
+  // cooldown_until is set while the provider backs off after a rate
+  // limit; last_limit is that limit's text.
+  google.protobuf.Timestamp cooldown_until = 4;
+  string last_limit = 5;
+  // logged sums the model events logged today (local day) across all
+  // sessions: calls, tokens, cost and total duration.
+  Usage logged = 6;
+  int64 avg_duration_ms = 7;
+  int64 max_duration_ms = 8;
+}

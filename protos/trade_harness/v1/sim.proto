@@ -1,0 +1,183 @@
+syntax = "proto3";
+
+package trade_harness.v1;
+
+import "google/protobuf/timestamp.proto";
+
+// SimService reads the simulated accounts under <data>/sim/<account>/
+// (account.json, trades.jsonl, equity.jsonl, runs.jsonl; docs/broker.md).
+// Read-only: accounts are created and fed by the `sim` CLI and the loops.
+service SimService {
+  // ListAccounts lists every account, sorted by id.
+  rpc ListAccounts(ListAccountsRequest) returns (ListAccountsResponse);
+  // GetAccount is one account with its open positions, pending orders,
+  // last quotes and replay runs.
+  rpc GetAccount(GetAccountRequest) returns (GetAccountResponse);
+  // ListTrades lists closed trades, newest first, paged.
+  rpc ListTrades(ListTradesRequest) returns (ListTradesResponse);
+  // EquityCurve returns the equity points, oldest first, thinned to at most
+  // max_points.
+  rpc EquityCurve(EquityCurveRequest) returns (EquityCurveResponse);
+}
+
+message ListAccountsRequest {}
+
+message ListAccountsResponse {
+  repeated SimAccount accounts = 1;
+}
+
+// SimAccount is account.json's summary.
+message SimAccount {
+  string id = 1;
+  // mode: "candle" (playbook replays, san_backtest fills) or "tick".
+  string mode = 2;
+  string currency = 3;
+  int32 leverage = 4;
+  double start_balance = 5;
+  double balance = 6;
+  double equity = 7;
+  double margin = 8;
+  int32 open = 9;
+  int32 trades = 10;
+  double net_profit = 11;
+  google.protobuf.Timestamp created = 12;
+  google.protobuf.Timestamp updated = 13;
+  // last is the market time of the newest data the account has seen.
+  google.protobuf.Timestamp last = 14;
+  bool stopped_out = 15;
+  string note = 16;
+}
+
+message GetAccountRequest {
+  string id = 1;
+}
+
+message GetAccountResponse {
+  SimAccount account = 1;
+  // Tick-mode accounts only (a candle replay closes everything at its end).
+  repeated Position positions = 2;
+  repeated Order orders = 3;
+  repeated Quote quotes = 4;
+  repeated SimRun runs = 5;
+}
+
+// Position is an open position (broker.Position).
+message Position {
+  int64 id = 1;
+  int64 order_id = 2;
+  string instrument = 3;
+  // side: "buy" or "sell".
+  string side = 4;
+  double lots = 5;
+  double entry = 6;
+  double sl = 7;
+  double tp = 8;
+  google.protobuf.Timestamp open_time = 9;
+  double commission = 10;
+  double swap = 11;
+  // profit is the floating profit at the last saved quote, swap included.
+  double profit = 12;
+  double margin = 13;
+  string tag = 14;
+  bool closing = 15;
+}
+
+// Order is a request sent but not filled yet (broker.Order).
+message Order {
+  int64 id = 1;
+  string kind = 2;
+  string type = 3;
+  double price = 4;
+  string instrument = 5;
+  string side = 6;
+  double lots = 7;
+  double sl = 8;
+  double tp = 9;
+  int64 position = 10;
+  string reason = 11;
+  string tag = 12;
+  google.protobuf.Timestamp placed = 13;
+  google.protobuf.Timestamp fill_after = 14;
+}
+
+message Quote {
+  string instrument = 1;
+  google.protobuf.Timestamp time = 2;
+  double bid = 3;
+  double ask = 4;
+}
+
+// SimRun is one replay into an account (runs.jsonl).
+message SimRun {
+  string playbook = 1;
+  string instrument = 2;
+  repeated string timeframes = 3;
+  google.protobuf.Timestamp from = 4;
+  google.protobuf.Timestamp to = 5;
+  string data = 6;
+  double risk = 7;
+  double start_balance = 8;
+  double end_balance = 9;
+  int32 trades = 10;
+  int32 missed = 11;
+  double net_profit = 12;
+  repeated string notes = 13;
+  google.protobuf.Timestamp ran_at = 14;
+}
+
+message ListTradesRequest {
+  string id = 1;
+  // page_size defaults to 50, at most 500.
+  int32 page_size = 2;
+  string page_token = 3;
+}
+
+message ListTradesResponse {
+  repeated Trade trades = 1;
+  string next_page_token = 2;
+  int32 total = 3;
+}
+
+// Trade is a closed position (broker.Trade).
+message Trade {
+  int64 position_id = 1;
+  int64 order_id = 2;
+  string instrument = 3;
+  string side = 4;
+  double lots = 5;
+  double entry = 6;
+  double exit = 7;
+  double sl = 8;
+  double final_sl = 9;
+  double tp = 10;
+  google.protobuf.Timestamp open_time = 11;
+  google.protobuf.Timestamp close_time = 12;
+  double gross = 13;
+  double commission = 14;
+  double swap = 15;
+  double net = 16;
+  double risk = 17;
+  double r = 18;
+  string reason = 19;
+  string tag = 20;
+  string strategy = 21;
+}
+
+message EquityCurveRequest {
+  string id = 1;
+  // max_points defaults to 500, at most 5000. Longer curves are thinned
+  // evenly; the first and last points are always kept.
+  int32 max_points = 2;
+}
+
+message EquityCurveResponse {
+  repeated EquityPoint points = 1;
+  // total is the number of points before thinning.
+  int32 total = 2;
+}
+
+message EquityPoint {
+  google.protobuf.Timestamp time = 1;
+  double balance = 2;
+  double equity = 3;
+}

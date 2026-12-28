@@ -1,0 +1,19 @@
+{
+  "regimes": ["trend_up", "trend_down", "range", "event_wait", "unclear"],
+  "tracks": {
+    "m15": {
+      "trend_up": ["pullback_long"],
+      "trend_down": ["pullback_short"],
+      "range": ["range_fade"],
+      "event_wait": [],
+      "unclear": []
+    },
+    "scalp": {
+      "range": ["dip_fade", "rip_fade"],
+      "trend_up": ["dip_fade"],
+      "trend_down": ["rip_fade"],
+      "unclear": []
+    }
+  },
+  "max_validity": "2h"
+}

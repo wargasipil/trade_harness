@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>trade_harness</title>
+<style>
+  body { font-family: system-ui, sans-serif; max-width: 760px; margin: 48px auto; padding: 0 16px; color: #1f2430; }
+  h1 { font-size: 22px; } code { background: #f1f2f6; padding: 1px 5px; border-radius: 4px; }
+  li { margin: 4px 0; } .muted { color: #6b7080; }
+</style>
+</head>
+<body>
+<h1>trade_harness</h1>
+<p>The API is running. The web app is not built into this binary yet (phase 6).</p>
+<p>Services (Connect JSON: <code>POST /trade_harness.v1.&lt;Service&gt;/&lt;Method&gt;</code>, body <code>{}</code>):</p>
+<ul>
+  <li><code>HarnessService</code>: GetInfo, WatchStatus (stream)</li>
+  <li><code>RecorderService</code>: ListInstruments, GetStatus, ListGaps, LastTicks, Candles</li>
+  <li><code>SimService</code>: ListAccounts, GetAccount, ListTrades, EquityCurve</li>
+  <li><code>RiskService</code>: GetConfig, GetState, ListDecisions, TripKillSwitch</li>
+  <li><code>AgentService</code>: ListSessions, GetSession, GetUsage</li>
+</ul>
+<p class="muted">Read-only except TripKillSwitch. See docs/api.md.</p>
+</body>
+</html>

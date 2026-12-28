@@ -1,0 +1,7 @@
+bin/
+*.exe
+*.test
+*.out
+# The built web app (phase 6); build.sh embeds it with -tags webdist.
+web/dist/
+web/node_modules/

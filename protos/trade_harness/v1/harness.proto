@@ -1,0 +1,51 @@
+syntax = "proto3";
+
+package trade_harness.v1;
+
+import "google/protobuf/timestamp.proto";
+import "trade_harness/v1/recorder.proto";
+import "trade_harness/v1/risk.proto";
+
+// HarnessService is about the server itself and the live status stream.
+service HarnessService {
+  // GetInfo returns the server's version and mode.
+  rpc GetInfo(GetInfoRequest) returns (GetInfoResponse);
+  // WatchStatus streams a status snapshot at once and then every interval
+  // (default 2 s): the recorder's status, the risk state and the kill
+  // switch, and today's model calls. Server stream only: browsers cannot
+  // stream to the server.
+  rpc WatchStatus(WatchStatusRequest) returns (stream WatchStatusResponse);
+}
+
+message GetInfoRequest {}
+
+message GetInfoResponse {
+  string version = 1;
+  google.protobuf.Timestamp started = 2;
+  // data_dir is the server's data dir.
+  string data_dir = 3;
+  // remote is true when the server was started with --allow-remote on a
+  // non-loopback address.
+  bool remote = 4;
+  // web is "embedded", "dir" (serve --web) or "placeholder".
+  string web = 5;
+}
+
+message WatchStatusRequest {
+  // instrument of the recorder status; empty = XAUUSDm.
+  string instrument = 1;
+  // interval_ms defaults to 2000; it is kept between 1000 and 60000.
+  int32 interval_ms = 2;
+}
+
+message WatchStatusResponse {
+  google.protobuf.Timestamp time = 1;
+  GetStatusResponse recorder = 2;
+  RiskState risk = 3;
+  KillSwitch kill = 4;
+  int32 calls_today = 5;
+  int32 max_calls_per_day = 6;
+  // errors lists any file that could not be read for this snapshot
+  // ("risk: state.json: ..."); the other parts are still filled.
+  repeated string errors = 7;
+}

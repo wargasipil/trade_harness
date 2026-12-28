@@ -1,0 +1,149 @@
+syntax = "proto3";
+
+package trade_harness.v1;
+
+import "google/protobuf/timestamp.proto";
+
+// RecorderService reads what `trade_harness record` writes under
+// <data>/market/<instrument>/ (status.json, ticks, candles, gaps.jsonl).
+// Read-only. Every request names an instrument; empty means XAUUSDm.
+service RecorderService {
+  // ListInstruments lists the instruments that have recorded data.
+  rpc ListInstruments(ListInstrumentsRequest) returns (ListInstrumentsResponse);
+  // GetStatus reads an instrument's status.json.
+  rpc GetStatus(GetStatusRequest) returns (GetStatusResponse);
+  // ListGaps lists recorded gaps, newest first, paged.
+  rpc ListGaps(ListGapsRequest) returns (ListGapsResponse);
+  // LastTicks returns the newest n ticks (by arrival), oldest first.
+  rpc LastTicks(LastTicksRequest) returns (LastTicksResponse);
+  // Candles returns the newest n stored candles of a timeframe, oldest
+  // first, for a small chart.
+  rpc Candles(CandlesRequest) returns (CandlesResponse);
+}
+
+message ListInstrumentsRequest {}
+
+message ListInstrumentsResponse {
+  repeated string instruments = 1;
+}
+
+message GetStatusRequest {
+  string instrument = 1;
+}
+
+message GetStatusResponse {
+  // found is false when the instrument has no status.json yet (the
+  // recorder never ran for it on this data dir); status is then empty.
+  bool found = 1;
+  RecorderStatus status = 2;
+  // stale is true when the status says running but was not rewritten for
+  // over 30 s: the recorder process is probably gone.
+  bool stale = 3;
+  // age_ms is the time since status.updated, by the server's clock.
+  int64 age_ms = 4;
+}
+
+// RecorderStatus is status.json (docs/recorder.md).
+message RecorderStatus {
+  string instrument = 1;
+  google.protobuf.Timestamp updated = 2;
+  google.protobuf.Timestamp started = 3;
+  int32 pid = 4;
+  bool running = 5;
+  bool connected = 6;
+  google.protobuf.Timestamp connected_since = 7;
+  bool market_open = 8;
+  bool hours_known = 9;
+  string hours_note = 10;
+  Tick last_tick = 11;
+  string day = 12;
+  int64 ticks_today = 13;
+  int32 gaps_today = 14;
+  // last_candle maps a timeframe ("M1") to the open time of its newest
+  // stored candle.
+  map<string, google.protobuf.Timestamp> last_candle = 15;
+  Gap open_gap = 16;
+  string last_error = 17;
+  google.protobuf.Timestamp last_error_at = 18;
+}
+
+// Tick is one recorded tick.
+message Tick {
+  // time is the broker's stamp; arrival is when this machine received it
+  // (replays use arrival).
+  google.protobuf.Timestamp time = 1;
+  google.protobuf.Timestamp arrival = 2;
+  double bid = 3;
+  double ask = 4;
+}
+
+// Gap is a hole in the ticks while the market was open.
+message Gap {
+  string instrument = 1;
+  google.protobuf.Timestamp start = 2;
+  google.protobuf.Timestamp end = 3;
+  double seconds = 4;
+  double open_seconds = 5;
+  // reason: disconnected, stale, no_ticks or recorder_down.
+  string reason = 6;
+  string detail = 7;
+}
+
+message ListGapsRequest {
+  string instrument = 1;
+  // Optional bounds; a gap is listed when it overlaps [from, to).
+  google.protobuf.Timestamp from = 2;
+  google.protobuf.Timestamp to = 3;
+  // page_size defaults to 50, at most 500. page_token is the
+  // next_page_token of the previous page.
+  int32 page_size = 4;
+  string page_token = 5;
+}
+
+message ListGapsResponse {
+  repeated Gap gaps = 1;
+  string next_page_token = 2;
+  int32 total = 3;
+}
+
+message LastTicksRequest {
+  string instrument = 1;
+  // n defaults to 100, at most 5000.
+  int32 n = 2;
+  // before bounds the arrival time (exclusive); default now.
+  google.protobuf.Timestamp before = 3;
+}
+
+message LastTicksResponse {
+  repeated Tick ticks = 1;
+}
+
+message CandlesRequest {
+  string instrument = 1;
+  // timeframe: M1, M15 or H1 (what the recorder stores by default).
+  string timeframe = 2;
+  // n defaults to 200, at most 5000.
+  int32 n = 3;
+  // before bounds the open time (exclusive); default now.
+  google.protobuf.Timestamp before = 4;
+}
+
+message CandlesResponse {
+  repeated Candle candles = 1;
+}
+
+// Candle is one stored, closed candle with both sides.
+message Candle {
+  // time is the open time (UTC).
+  google.protobuf.Timestamp time = 1;
+  OHLC bid = 2;
+  OHLC ask = 3;
+  double volume = 4;
+}
+
+message OHLC {
+  double open = 1;
+  double high = 2;
+  double low = 3;
+  double close = 4;
+}
